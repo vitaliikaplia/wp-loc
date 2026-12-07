@@ -908,7 +908,7 @@ class WP_LOC_ACF {
         }
 
         if ( ! empty( $field['name'] ) ) {
-            update_option( "{$base_post_id}_{$field['name']}", $value );
+            update_option( "{$base_post_id}_{$field['name']}", wp_unslash( $value ) );
         }
 
         if ( ! empty( $field['key'] ) && ! empty( $field['name'] ) ) {
@@ -1071,7 +1071,10 @@ class WP_LOC_ACF {
             return;
         }
 
-        update_option( "{$post_id}_{$field_name}", $value );
+        // The value comes from acf_update_value() and is slashed, as ACF expects: ACF's own options
+        // write (acf_update_metadata()) unslashes it, so this one does too. Without that every save
+        // of the page added backslashes before the quotes in the rows of a language's container.
+        update_option( "{$post_id}_{$field_name}", wp_unslash( $value ) );
 
         if ( $field_key !== '' ) {
             update_option( "_{$post_id}_{$field_name}", $field_key );

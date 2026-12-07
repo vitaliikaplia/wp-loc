@@ -78,7 +78,8 @@ class WP_LOC_Media {
         foreach ( array_keys( $active ) as $slug ) {
             if ( $slug === $current_lang ) continue;
 
-            $dup_id = wp_insert_post( [
+            // Slashed: wp_insert_post() and update_post_meta() unslash what they get.
+            $dup_id = wp_insert_post( wp_slash( [
                 'post_title'     => $original->post_title,
                 'post_content'   => $original->post_content,
                 'post_excerpt'   => $original->post_excerpt,
@@ -87,7 +88,7 @@ class WP_LOC_Media {
                 'post_mime_type' => $original->post_mime_type,
                 'post_author'    => $original->post_author,
                 'guid'           => $original->guid,
-            ] );
+            ] ) );
 
             if ( ! $dup_id || is_wp_error( $dup_id ) ) continue;
 
@@ -100,7 +101,7 @@ class WP_LOC_Media {
             // Copy alt text
             $alt = get_post_meta( $attachment_id, '_wp_attachment_image_alt', true );
             if ( $alt ) {
-                update_post_meta( $dup_id, '_wp_attachment_image_alt', $alt );
+                update_post_meta( $dup_id, '_wp_attachment_image_alt', wp_slash( $alt ) );
             }
 
             // Register in icl_translations

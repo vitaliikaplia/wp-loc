@@ -552,7 +552,10 @@ class WP_LOC_Content {
         }
 
         foreach ( $langs_to_create as $lang_slug ) {
-            $duplicate_id = self::without_submitted_form( fn() => wp_insert_post( [
+            // wp_insert_post() and add_post_meta() unslash what they get, so values read from the
+            // database are slashed first: otherwise every backslash is lost, and in the JSON of an
+            // ACF block "\u003c" becomes "u003c", breaking the HTML in the block's fields.
+            $duplicate_id = self::without_submitted_form( fn() => wp_insert_post( wp_slash( [
                 'post_title'    => $post->post_title,
                 'post_content'  => $post->post_content,
                 'post_excerpt'  => $post->post_excerpt,
@@ -562,7 +565,7 @@ class WP_LOC_Content {
                 'menu_order'    => $post->menu_order,
                 'post_password' => $post->post_password,
                 'post_author'   => $post->post_author,
-            ] ) );
+            ] ) ) );
 
             if ( ! $duplicate_id || is_wp_error( $duplicate_id ) ) continue;
 
@@ -578,7 +581,7 @@ class WP_LOC_Content {
                 if ( $key === '_edit_lock' || $key === '_edit_last' ) continue;
 
                 foreach ( $values as $value ) {
-                    add_post_meta( $duplicate_id, $key, maybe_unserialize( $value ) );
+                    add_post_meta( $duplicate_id, $key, wp_slash( maybe_unserialize( $value ) ) );
                 }
             }
 
@@ -664,7 +667,7 @@ class WP_LOC_Content {
 
                 $update_data['post_parent'] = $this->get_translated_parent_id( $post, $slug, (int) $sibling->post_parent );
 
-                self::without_submitted_form( fn() => wp_update_post( $update_data ) );
+                self::without_submitted_form( fn() => wp_update_post( wp_slash( $update_data ) ) );
 
                 // Sync page template
                 if ( $page_template !== false ) {

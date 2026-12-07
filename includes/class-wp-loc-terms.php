@@ -863,8 +863,9 @@ class WP_LOC_Terms {
             $_REQUEST['lang'] = $lang_slug;
             $_REQUEST['wp_loc_lang'] = $lang_slug;
 
-            $inserted = wp_insert_term( $term->name, $taxonomy, [
-                'description' => $term->description,
+            // Slashed: wp_insert_term() unslashes the name and the description.
+            $inserted = wp_insert_term( wp_slash( $term->name ), $taxonomy, [
+                'description' => wp_slash( $term->description ),
                 'parent'      => $parent,
                 'slug'        => $term->slug,
             ] );
@@ -1729,8 +1730,9 @@ class WP_LOC_Terms {
         $_REQUEST['lang'] = $lang_slug;
         $_REQUEST['wp_loc_lang'] = $lang_slug;
 
-        $inserted = wp_insert_term( self::generate_unique_term_name( $term, $taxonomy, $lang_slug, $parent ), $taxonomy, [
-            'description' => $term->description,
+        // Slashed: wp_insert_term() unslashes the name and the description.
+        $inserted = wp_insert_term( wp_slash( self::generate_unique_term_name( $term, $taxonomy, $lang_slug, $parent ) ), $taxonomy, [
+            'description' => wp_slash( $term->description ),
             'parent'      => $parent,
             'slug'        => $term->slug,
         ] );

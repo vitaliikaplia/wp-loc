@@ -1080,6 +1080,6 @@ class WP_LOC_Yoast {
             return;
         }
 
-        add_post_meta( $post_id, $meta_key, $meta_value, true );
+        add_post_meta( $post_id, $meta_key, wp_slash( $meta_value ), true );
     }
 }

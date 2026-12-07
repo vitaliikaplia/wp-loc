@@ -927,7 +927,9 @@ class WP_LOC_Admin {
         WP_LOC_Content::$suspend_new_post_registration = true;
 
         try {
-            $duplicate_id = wp_insert_post( [
+            // Slashed: wp_insert_post() and add_post_meta() unslash, and these values come from the
+            // database (see WP_LOC_Content::create_translations()).
+            $duplicate_id = wp_insert_post( wp_slash( [
                 'post_title'    => $post->post_title,
                 'post_content'  => $post->post_content,
                 'post_excerpt'  => $post->post_excerpt,
@@ -939,7 +941,7 @@ class WP_LOC_Admin {
                 'post_author'   => $post->post_author,
                 'post_date'     => $post->post_date,
                 'post_date_gmt' => $post->post_date_gmt,
-            ] );
+            ] ) );
 
             if ( $duplicate_id && ! is_wp_error( $duplicate_id ) ) {
                 $source_lang = $current_lang ?: wp_loc_get_admin_lang();
@@ -953,7 +955,7 @@ class WP_LOC_Admin {
                     if ( $key === '_edit_lock' || $key === '_edit_last' ) continue;
 
                     foreach ( $values as $value ) {
-                        add_post_meta( $duplicate_id, $key, maybe_unserialize( $value ) );
+                        add_post_meta( $duplicate_id, $key, wp_slash( maybe_unserialize( $value ) ) );
                     }
                 }
 
@@ -1131,10 +1133,10 @@ class WP_LOC_Admin {
         }
 
         $result = wp_update_post(
-            [
+            wp_slash( [
                 'ID'         => $translated_post_id,
                 'post_title' => $translated_title,
-            ],
+            ] ),
             true
         );
 
