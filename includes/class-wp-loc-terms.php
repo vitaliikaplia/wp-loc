@@ -40,6 +40,7 @@ class WP_LOC_Terms {
         add_filter( 'get_terms', [ $this, 'sort_admin_terms_by_default_language_name' ], 10, 4 );
         add_filter( 'get_terms', [ $this, 'prime_listed_term_translations' ], 20 );
         add_filter( 'terms_clauses', [ $this, 'filter_terms_clauses' ], 10, 3 );
+        add_filter( 'term_exists_default_query_args', [ $this, 'unscope_term_id_lookup' ], 10, 2 );
         add_filter( 'wp_unique_term_slug', [ $this, 'allow_duplicate_term_slugs' ], 99, 3 );
         add_filter( 'wp_insert_term_duplicate_term_check', [ $this, 'filter_duplicate_term_check' ], 10, 5 );
         add_filter( 'get_term', [ $this, 'adjust_term_to_current_language' ], 1, 2 );
@@ -2172,6 +2173,32 @@ class WP_LOC_Terms {
     /**
      * Adjust a term object to the current language.
      */
+    /**
+     * term_exists() checks a term ID before wp_set_object_terms() (wp_set_post_terms(),
+     * wp_set_post_categories()) assigns it. Whether an ID exists does not depend on the language:
+     * scoped to the request's language, terms of another language were dropped without an error
+     * when code assigned them to a post of that language (WP-CLI, imports, cron). Names and slugs
+     * stay scoped, since each language may have its own term with the same name.
+     */
+    public function unscope_term_id_lookup( array $defaults, $term ): array {
+        if ( is_int( $term ) ) {
+            $defaults['lang'] = 'all';
+        }
+
+        return $defaults;
+    }
+
+    /** Whether the current call comes from term_exists(), which must get back the very term it asked for. */
+    private static function is_inside_term_exists(): bool {
+        foreach ( debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS, 16 ) as $frame ) {
+            if ( ( $frame['function'] ?? '' ) === 'term_exists' && ! isset( $frame['class'] ) ) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function adjust_term_to_current_language( $term, $taxonomy ) {
         if ( self::$adjusting_term || self::$query_filter_suspension_depth > 0 || ! $term instanceof \WP_Term ) return $term;
         if ( is_admin() ) return $term;
@@ -2194,6 +2221,10 @@ class WP_LOC_Terms {
         // Terms of a language-scoped query are in the target language already: one language
         // lookup settles them without loading the translation group.
         if ( self::get_term_object_language( $term ) === $target_lang ) {
+            return $term;
+        }
+
+        if ( self::is_inside_term_exists() ) {
             return $term;
         }
 

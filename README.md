@@ -7,7 +7,8 @@ It keeps translation links in the same `icl_translations` table and provides the
 ## What it does
 
 - The default language lives at the site root; every other language gets its own prefix, like `/en/`.
-- Each translation is a separate post, term or menu linked into a translation group. The front end gets a language switcher, `hreflang` tags and the right `<html lang>`.
+- Each translation is a separate post, term or menu linked into a translation group. The front end gets a language switcher, `hreflang` tags and the right `<html lang>` and `dir`; right-to-left languages such as Arabic or Hebrew also switch the text direction of the post, term and options editors when the admin itself is left-to-right, and the other way round.
+- Posts created by code, imports or WP-CLI get the language of the request (switch it with `do_action( 'wpml_switch_language', $code )`), and terms of any language can be assigned to them by ID.
 - Shared things stay in sync inside a group: status, featured image, categories and tags. Menus can be synced from the default language in one click.
 - Works with Advanced Custom Fields, Yoast SEO, Timber and Yoast Duplicate Post.
 - Optional AI translation of titles, term names and menu links through the WordPress 7 AI connectors, or of titles and term names with Chrome's built-in translator. New translation copies can be translated in the background.

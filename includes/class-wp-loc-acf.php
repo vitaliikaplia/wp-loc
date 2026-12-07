@@ -2740,6 +2740,8 @@ class WP_LOC_ACF {
             return $null;
         }
 
+        $this->warn_untranslatable_options_write( $post_id, $canonical_field );
+
         if ( $this->is_readonly_translated_options_field( $post_id, $canonical_field ) ) {
             return true;
         }
@@ -2776,6 +2778,46 @@ class WP_LOC_ACF {
         }
 
         return $null;
+    }
+
+    /**
+     * A script that writes update_field( …, 'options_{lang}' ) means "this language's value". For a
+     * field that is not translatable that is not what happens: a "none" field keeps one value for
+     * every language, so the write replaces it everywhere, and a "shared" field is edited only in
+     * the default language, so the write is dropped. Say so to the developer (WP_DEBUG). Saving the
+     * options page itself (acf/save_post) is the intended flow and stays quiet.
+     */
+    private function warn_untranslatable_options_write( string $post_id, array $field ): void {
+        static $warned = [];
+
+        if ( doing_action( 'acf/save_post' ) || empty( $field['name'] ) ) {
+            return;
+        }
+
+        // Sub-values of a container follow the container, which gets its own call.
+        $container = $this->get_deferred_container_ancestor_field( $field );
+
+        if ( $container && ( $container['key'] ?? '' ) !== ( $field['key'] ?? '' ) ) {
+            return;
+        }
+
+        $mode = $this->get_translation_mode( $field );
+
+        if ( ! in_array( $mode, [ 'none', 'shared' ], true ) || isset( $warned[ $post_id . '|' . $field['name'] ] ) ) {
+            return;
+        }
+
+        $warned[ $post_id . '|' . $field['name'] ] = true;
+        $base_post_id = $this->get_base_options_post_id( $post_id ) ?? 'options';
+
+        $message = $mode === 'none'
+            /* translators: 1: field name, 2: language post_id like options_ar, 3: base post_id like options */
+            ? sprintf( __( 'The ACF field "%1$s" is not translatable, so this write to "%2$s" replaced its value for every language (it is stored on "%3$s"). To keep a value per language, set the field, or its field group, to a translatable mode.', 'wp-loc' ), $field['name'], $post_id, $base_post_id )
+            /* translators: 1: field name, 2: language post_id like options_ar, 3: base post_id like options */
+            : sprintf( __( 'The ACF field "%1$s" is shared: its value is edited only in the default language, so this write to "%2$s" was ignored. Write it to "%3$s", or make the field translatable.', 'wp-loc' ), $field['name'], $post_id, $base_post_id );
+
+        // Field names and post_ids are ACF identifiers (letters, digits, _ and -), nothing to escape.
+        _doing_it_wrong( 'update_field', $message, '1.13.3' );
     }
 
     public function handle_update_value( $value, $post_id, array $field ) {
@@ -3789,6 +3831,16 @@ class WP_LOC_ACF {
             if ( $file_mode ) {
                 return $file_mode;
             }
+        } elseif ( $field_group_key ) {
+            // The database copy of a group that also lives in local JSON (edited there, not synced
+            // yet) carries no mode: the JSON's mode holds, as ACF uses the JSON for the group itself.
+            // Without this, loading the database copy (acf_get_field_groups() does) stamped it
+            // "advanced", ACF cached that copy, and every field of a localization group read as "none".
+            $local_mode = $this->get_local_json_field_group_mode( $field_group_key );
+
+            if ( $local_mode ) {
+                return $local_mode;
+            }
         }
 
         $field_group_id = (int) ( $field_group['ID'] ?? 0 );
@@ -3802,6 +3854,38 @@ class WP_LOC_ACF {
         }
 
         return self::ACFML_GROUP_MODE_ADVANCED;
+    }
+
+    private function get_local_json_field_group_mode( string $field_group_key ): ?string {
+        static $resolving = [];
+
+        if ( isset( $resolving[ $field_group_key ] ) || ! function_exists( 'acf_is_local_field_group' ) || ! acf_is_local_field_group( $field_group_key ) ) {
+            return null;
+        }
+
+        $resolving[ $field_group_key ] = true;
+
+        try {
+            $local = function_exists( 'acf_get_local_internal_post_type' )
+                ? acf_get_local_internal_post_type( $field_group_key, 'acf-field-group' )
+                : ( function_exists( 'acf_get_local_field_group' ) ? acf_get_local_field_group( $field_group_key ) : null );
+
+            if ( ! is_array( $local ) ) {
+                return null;
+            }
+
+            $mode = $local[ self::ACFML_FIELD_GROUP_MODE_KEY ] ?? null;
+
+            if ( is_string( $mode ) && $this->is_valid_field_group_mode( $mode ) ) {
+                return $mode;
+            }
+
+            return ! empty( $local['local_file'] ) && is_string( $local['local_file'] )
+                ? $this->get_field_group_mode_from_local_json_file( $local['local_file'] )
+                : null;
+        } finally {
+            unset( $resolving[ $field_group_key ] );
+        }
     }
 
     private function get_field_group_mode_from_local_json_file( string $file ): ?string {

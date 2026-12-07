@@ -1613,3 +1613,15 @@ msgstr "Зробити %1$s основною мовою? Вона відкрив
 #: includes/class-wp-loc-admin-languages.php
 msgid "Make default"
 msgstr "Зробити основною"
+
+#. translators: 1: field name, 2: language post_id like options_ar, 3: base post_id like options
+#: includes/class-wp-loc-acf.php
+#, php-format
+msgid "The ACF field \"%1$s\" is not translatable, so this write to \"%2$s\" replaced its value for every language (it is stored on \"%3$s\"). To keep a value per language, set the field, or its field group, to a translatable mode."
+msgstr "Поле ACF «%1$s» не перекладається, тож цей запис у «%2$s» замінив його значення для всіх мов (воно зберігається в «%3$s»). Щоб мати окреме значення для кожної мови, увімкніть для поля або його групи режим перекладу."
+
+#. translators: 1: field name, 2: language post_id like options_ar, 3: base post_id like options
+#: includes/class-wp-loc-acf.php
+#, php-format
+msgid "The ACF field \"%1$s\" is shared: its value is edited only in the default language, so this write to \"%2$s\" was ignored. Write it to \"%3$s\", or make the field translatable."
+msgstr "Поле ACF «%1$s» спільне: його значення редагують лише основною мовою, тож запис у «%2$s» проігноровано. Запишіть його в «%3$s» або зробіть поле перекладним."

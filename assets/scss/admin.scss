@@ -1533,3 +1533,22 @@ td.column-wp_loc_translations {
     align-items: flex-start;
   }
 }
+
+// ===========================================
+// Content written in the other direction than the admin interface
+// (WP_LOC_Admin_Content_Direction: an Arabic post in an English admin, or the reverse)
+// ===========================================
+
+$wp-loc-content-inputs: '#title, #content, .wp-editor-area, #tag-name, #name, #tag-description, #description, .acf-field input[type="text"], .acf-field input:not([type]), .acf-field textarea';
+
+.wp-loc-content-rtl {
+  #{$wp-loc-content-inputs} {
+    direction: rtl;
+  }
+}
+
+.wp-loc-content-ltr {
+  #{$wp-loc-content-inputs} {
+    direction: ltr;
+  }
+}

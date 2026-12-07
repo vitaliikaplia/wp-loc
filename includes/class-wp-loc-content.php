@@ -422,6 +422,15 @@ class WP_LOC_Content {
         $marker = is_admin() && $pagenow === 'post-new.php' ? wp_loc_get_admin_lang() : 1;
 
         add_post_meta( $post_id, '_wp_loc_is_new', $marker, true );
+
+        // WordPress runs save_post before this action, so handle_save_post() saw the post before
+        // it was marked. The editor saves the auto-draft from post-new.php again and registers it
+        // then; a post created already saved — by code, an import, WP-CLI, REST — is registered
+        // now. Without translation copies: code that sets the language itself right after
+        // wp_insert_post() can relabel a post only while it has no translations.
+        if ( $post->post_status !== 'auto-draft' ) {
+            $this->register_new_post( $post_id, $post, false );
+        }
     }
 
     /**
@@ -448,27 +457,50 @@ class WP_LOC_Content {
         $translatable = apply_filters( 'wp_loc_translatable_post_types', [ 'post', 'page' ] );
         if ( ! in_array( $post->post_type, $translatable, true ) ) return;
 
+        $this->register_new_post( $post_id, $post, WP_LOC_Admin_Settings::should_auto_create_post_translations() );
+    }
+
+    /**
+     * Register a new, marked post in its language: the language post-new.php was opened in, else
+     * the language of the request (see get_new_post_context_language()).
+     */
+    private function register_new_post( int $post_id, \WP_Post $post, bool $create_translations ): void {
+        if ( wp_is_post_autosave( $post_id ) || wp_is_post_revision( $post_id ) ) return;
+
         $db = WP_LOC::instance()->db;
         $element_type = WP_LOC_DB::post_element_type( $post->post_type );
 
         // Already registered in icl_translations
-        $existing_lang = $db->get_element_language( $post_id, $element_type );
-        if ( $existing_lang ) return;
+        if ( $db->get_element_language( $post_id, $element_type ) ) return;
 
         // New post — register it
-        $is_new = get_post_meta( $post_id, '_wp_loc_is_new', true );
-        if ( ! $is_new ) return;
+        if ( ! get_post_meta( $post_id, '_wp_loc_is_new', true ) ) return;
 
-        $current_lang = self::get_new_post_language( $post_id ) ?? wp_loc_get_admin_lang();
+        $current_lang = self::get_new_post_language( $post_id ) ?? self::get_new_post_context_language();
 
         delete_post_meta( $post_id, '_wp_loc_is_new' );
 
         $db->set_element_language( $post_id, $element_type, $current_lang );
         $this->ensure_default_category( $post, $current_lang );
 
-        if ( WP_LOC_Admin_Settings::should_auto_create_post_translations() ) {
+        if ( $create_translations ) {
             $this->create_translations( $post_id );
         }
+    }
+
+    /**
+     * The language of a request that creates a post without the editor: the admin language in the
+     * admin, the current language elsewhere — the front end, REST, WP-CLI (where a script can set
+     * it with do_action( 'wpml_switch_language', … )) and cron.
+     */
+    private static function get_new_post_context_language(): string {
+        if ( is_admin() && ! WP_LOC_Routing::is_frontend_ajax_request() ) {
+            return wp_loc_get_admin_lang();
+        }
+
+        $language = wp_loc_get_current_lang();
+
+        return isset( WP_LOC_Languages::get_active_languages()[ $language ] ) ? $language : WP_LOC_Languages::get_default_language();
     }
 
     /**

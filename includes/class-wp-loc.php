@@ -29,6 +29,7 @@ class WP_LOC {
     public $yoast;
     public $duplicate_post;
     public $abilities;
+    public $content_direction;
 
     public static function instance() {
         if ( self::$instance === null ) {
@@ -64,6 +65,7 @@ class WP_LOC {
             'class-wp-loc-menu-sync',
             'class-wp-loc-db-optimization-wizard',
             'class-wp-loc-language-setup',
+            'class-wp-loc-admin-content-direction',
             'class-wp-loc-github-updater',
             'class-wp-loc-duplicate-post',
             'class-wp-loc-translation-tools',
@@ -119,6 +121,7 @@ class WP_LOC {
             $this->menu_sync       = new WP_LOC_Menu_Sync();
             $this->db_optimization_wizard = new WP_LOC_DB_Optimization_Wizard();
             $this->duplicate_post  = new WP_LOC_Duplicate_Post();
+            $this->content_direction = new WP_LOC_Admin_Content_Direction();
         }
 
         // Compatibility layer (only when no other multilingual plugin is active)

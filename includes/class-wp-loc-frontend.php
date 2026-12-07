@@ -16,19 +16,24 @@ class WP_LOC_Frontend {
     }
 
     /**
-     * Set <html lang="..."> attribute
+     * Set lang (and xml:lang) and dir of <html> to the current language. Only these attributes
+     * change: whatever WordPress, the theme or other plugins put there stays.
      */
     public function html_lang_attribute( string $output ): string {
         if ( is_admin() ) return $output;
 
         $locale = wp_loc_get_current_locale();
-        $lang_attr = str_replace( '_', '-', $locale );
+        $lang = esc_attr( str_replace( '_', '-', $locale ) );
+        $dir = WP_LOC_Languages::is_rtl_locale( $locale ) ? 'rtl' : 'ltr';
 
-        $rtl_locales = [ 'ar', 'he', 'fa', 'ur' ];
-        $lang_code = strtolower( substr( $locale, 0, 2 ) );
-        $dir = in_array( $lang_code, $rtl_locales, true ) ? 'rtl' : 'ltr';
+        $output = (string) preg_replace( '/(^|\s)dir="[^"]*"/', '', $output );
+        $output = (string) preg_replace( '/(^|\s)(xml:)?lang="[^"]*"/', '$1$2lang="' . $lang . '"', $output, -1, $replaced );
 
-        return sprintf( 'lang="%s" dir="%s"', esc_attr( $lang_attr ), esc_attr( $dir ) );
+        if ( ! $replaced ) {
+            $output = 'lang="' . $lang . '" ' . $output;
+        }
+
+        return trim( (string) preg_replace( '/\s+/', ' ', $output ) ) . ' dir="' . $dir . '"';
     }
 
     /**

@@ -270,6 +270,27 @@ class WP_LOC_Languages {
     }
 
     /**
+     * Languages written right to left, by the language part of the locale (ar_EG → ar). Filterable
+     * via 'wp_loc_rtl_languages'.
+     */
+    private const RTL_LANGUAGES = [ 'ar', 'ary', 'arz', 'azb', 'ckb', 'dv', 'fa', 'haz', 'he', 'ks', 'nqo', 'ps', 'sd', 'skr', 'syr', 'ug', 'ur', 'yi' ];
+
+    /**
+     * Whether a locale is written right to left. The list covers the RTL locales of WordPress; for
+     * the locale WordPress runs in, its own translation (is_rtl()) is asked too.
+     */
+    public static function is_rtl_locale( string $locale ): bool {
+        $language = strtolower( (string) strtok( $locale, '_-' ) );
+        $rtl_languages = (array) apply_filters( 'wp_loc_rtl_languages', self::RTL_LANGUAGES );
+
+        if ( in_array( $language, $rtl_languages, true ) ) {
+            return true;
+        }
+
+        return function_exists( 'is_rtl' ) && get_locale() === $locale && is_rtl();
+    }
+
+    /**
      * Get native display name for a locale
      */
     public static function get_language_display_name( string $locale ): string {
