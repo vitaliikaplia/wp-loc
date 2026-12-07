@@ -130,6 +130,17 @@ try {
 	$check( $out === 'lang="' . $locale_default . '" prefix="og: https://ogp.me/ns#" dir="' . ( WP_LOC_Languages::is_rtl_locale( wp_loc_get_current_locale() ) ? 'rtl' : 'ltr' ) . '"', 'html attributes of other plugins are kept: ' . $out );
 	$out = $frontend->html_lang_attribute( 'dir="rtl" lang="xx" xml:lang="xx"' );
 	$check( substr_count( $out, 'dir=' ) === 1 && str_contains( $out, 'xml:lang="' . $locale_default . '"' ), 'dir is set once and xml:lang follows lang: ' . $out );
+
+	WP_CLI::log( 'the login page (15491)' );
+	$pagenow_before = $GLOBALS['pagenow'] ?? null;
+	$GLOBALS['pagenow'] = 'wp-login.php';
+	add_filter( 'determine_locale', $login_locale = static fn() => 'ar' );
+	$out = $frontend->html_lang_attribute( 'lang="en-US"' );
+	remove_filter( 'determine_locale', $login_locale );
+	$GLOBALS['pagenow'] = $pagenow_before;
+	$check( $out === 'lang="ar" dir="rtl"', 'The login page takes lang and dir from the language WordPress picked (wp_lang), not from the URL: ' . $out );
+	$out = $frontend->html_lang_attribute( 'lang="xx"' );
+	$check( str_starts_with( $out, 'lang="' . $locale_default . '"' ), 'Other pages keep the language of the URL: ' . $out );
 } finally {
 	$wpdb->query( 'ROLLBACK' );
 	wp_cache_flush();

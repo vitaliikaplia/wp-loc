@@ -22,7 +22,9 @@ class WP_LOC_Frontend {
     public function html_lang_attribute( string $output ): string {
         if ( is_admin() ) return $output;
 
-        $locale = wp_loc_get_current_locale();
+        // The login page has no language in its URL: its language is the one WordPress picks from
+        // the language selector (wp_lang), and determine_locale() knows it.
+        $locale = self::is_login_page() ? determine_locale() : wp_loc_get_current_locale();
         $lang = esc_attr( str_replace( '_', '-', $locale ) );
         $dir = WP_LOC_Languages::is_rtl_locale( $locale ) ? 'rtl' : 'ltr';
 
@@ -34,6 +36,10 @@ class WP_LOC_Frontend {
         }
 
         return trim( (string) preg_replace( '/\s+/', ' ', $output ) ) . ' dir="' . $dir . '"';
+    }
+
+    private static function is_login_page(): bool {
+        return ( $GLOBALS['pagenow'] ?? '' ) === 'wp-login.php' || did_action( 'login_init' ) > 0;
     }
 
     /**
