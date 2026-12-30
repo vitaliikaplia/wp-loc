@@ -811,8 +811,16 @@ class WP_LOC_ACF {
         }
     }
 
-    private function queue_deferred_container_sync( $post_id, array $field, $value = null ): void {
-        $container_field = $this->get_deferred_container_ancestor_field( $field );
+    private function queue_deferred_container_sync( $post_id, array $field ): void {
+        // A container inside another one is stored under a flattened name, so it is copied with the outer one.
+        $container_field = null;
+        $current = $this->get_deferred_container_ancestor_field( $field );
+
+        while ( $current ) {
+            $container_field = $current;
+            $parent = $this->get_parent_field( $current );
+            $current = $parent ? $this->get_deferred_container_ancestor_field( $parent ) : null;
+        }
 
         if ( ! $container_field || empty( $container_field['key'] ) ) {
             return;
@@ -824,17 +832,75 @@ class WP_LOC_ACF {
             return;
         }
 
-        $container_key = (string) $container_field['key'];
-        $queued = self::$deferred_container_sync[ $queue_key ][ $container_key ] ?? [
+        self::$deferred_container_sync[ $queue_key ][ (string) $container_field['key'] ] ??= [
             'field' => $this->normalize_field_translation_settings( $container_field ),
-            'value' => null,
         ];
+    }
 
-        if ( ( $field['key'] ?? '' ) === $container_key ) {
-            $queued['value'] = $value;
+    /**
+     * The whole stored value of a field, in the form acf_update_value() takes. Outside the admin
+     * acf_get_value() leaves out the disabled layouts of flexible content, so rows are read one by one.
+     */
+    private function get_stored_field_value( $post_id, array $field ) {
+        if ( empty( $field['name'] ) || ! $this->is_row_container_field( $field ) ) {
+            return acf_get_value( $post_id, $field );
         }
 
-        self::$deferred_container_sync[ $queue_key ][ $container_key ] = $queued;
+        $stored = acf_get_metadata( $post_id, $field['name'] );
+        $rows = [];
+
+        if ( $field['type'] === 'flexible_content' ) {
+            $layouts = array_column( (array) ( $field['layouts'] ?? [] ), 'sub_fields', 'name' );
+            $layout_meta = acf_get_metadata( $post_id, "_{$field['name']}_layout_meta" );
+
+            foreach ( is_array( $stored ) ? array_values( $stored ) : [] as $index => $layout ) {
+                $rows[ $index ] = [ 'acf_fc_layout' => $layout ];
+
+                if ( in_array( $index, (array) ( $layout_meta['disabled'] ?? [] ), true ) ) {
+                    $rows[ $index ]['acf_fc_layout_disabled'] = 1;
+                }
+
+                if ( ! empty( $layout_meta['renamed'][ $index ] ) ) {
+                    $rows[ $index ]['acf_fc_layout_custom_label'] = $layout_meta['renamed'][ $index ];
+                }
+
+                $rows[ $index ] += $this->get_stored_row( $post_id, $field, $index, (array) ( $layouts[ $layout ] ?? [] ) );
+            }
+
+            return $rows;
+        }
+
+        for ( $index = 0, $count = is_numeric( $stored ) ? (int) $stored : 0; $index < $count; $index++ ) {
+            $rows[ $index ] = $this->get_stored_row( $post_id, $field, $index, (array) ( $field['sub_fields'] ?? [] ) );
+        }
+
+        return $rows;
+    }
+
+    private function get_stored_row( $post_id, array $field, int $index, array $sub_fields ): array {
+        $row = [];
+
+        foreach ( $sub_fields as $sub_field ) {
+            if ( ! empty( $sub_field['name'] ) && ! empty( $sub_field['key'] ) ) {
+                $sub_field['name'] = "{$field['name']}_{$index}_{$sub_field['name']}";
+                $row[ $sub_field['key'] ] = $this->get_stored_field_value( $post_id, $sub_field );
+            }
+        }
+
+        return $row;
+    }
+
+    /**
+     * Write a field to a translation through ACF. ACF takes the rows of a paginated repeater for
+     * edits of the stored ones and would append them, so the whole value is written without paging.
+     */
+    private function update_translation_field_value( $post_id, array $field, $value ): void {
+        if ( ( $field['type'] ?? '' ) === 'repeater' ) {
+            $field['pagination'] = 0;
+        }
+
+        acf_update_value( $value, $post_id, $field );
+        $this->finalize_container_root_value_after_update( $post_id, $field, $value );
     }
 
     private function persist_field_root_value( $post_id, array $field, $value ): void {
@@ -2116,8 +2182,7 @@ class WP_LOC_ACF {
             if ( in_array( (string) ( $field['type'] ?? '' ), [ 'group', 'clone' ], true ) ) {
                 $this->persist_entity_meta_value_manually( 'term', $target_id, $field, $target_value );
             } else {
-                acf_update_value( $target_value, $this->get_term_acf_post_id( $target_id, $taxonomy ), $field );
-                $this->finalize_container_root_value_after_update( $this->get_term_acf_post_id( $target_id, $taxonomy ), $field, $target_value );
+                $this->update_translation_field_value( $this->get_term_acf_post_id( $target_id, $taxonomy ), $field, $target_value );
             }
 
             self::$processing_entity_field_sync = $was_processing;
@@ -2175,8 +2240,7 @@ class WP_LOC_ACF {
             if ( in_array( (string) ( $field['type'] ?? '' ), [ 'group', 'clone' ], true ) ) {
                 $this->persist_entity_meta_value_manually( 'term', $target_id, $field, $target_value );
             } else {
-                acf_update_value( $target_value, $this->get_term_acf_post_id( $target_id, $taxonomy ), $field );
-                $this->finalize_container_root_value_after_update( $this->get_term_acf_post_id( $target_id, $taxonomy ), $field, $target_value );
+                $this->update_translation_field_value( $this->get_term_acf_post_id( $target_id, $taxonomy ), $field, $target_value );
             }
 
             self::$processing_entity_field_sync = $was_processing;
@@ -2343,8 +2407,7 @@ class WP_LOC_ACF {
             if ( in_array( (string) ( $field['type'] ?? '' ), [ 'group', 'clone' ], true ) ) {
                 $this->persist_entity_meta_value_manually( 'post', $target_id, $field, $target_value );
             } else {
-                acf_update_value( $target_value, $target_id, $field );
-                $this->finalize_container_root_value_after_update( $target_id, $field, $target_value );
+                $this->update_translation_field_value( $target_id, $field, $target_value );
             }
 
             self::$processing_entity_field_sync = $was_processing;
@@ -2402,8 +2465,7 @@ class WP_LOC_ACF {
             if ( in_array( (string) ( $field['type'] ?? '' ), [ 'group', 'clone' ], true ) ) {
                 $this->persist_entity_meta_value_manually( 'post', $target_id, $field, $target_value );
             } else {
-                acf_update_value( $target_value, $target_id, $field );
-                $this->finalize_container_root_value_after_update( $target_id, $field, $target_value );
+                $this->update_translation_field_value( $target_id, $field, $target_value );
             }
 
             self::$processing_entity_field_sync = $was_processing;
@@ -2858,7 +2920,7 @@ class WP_LOC_ACF {
         }
 
         if ( $deferred_container ) {
-            $this->queue_deferred_container_sync( $post_id, $canonical_field, $value );
+            $this->queue_deferred_container_sync( $post_id, $canonical_field );
         }
 
         $term_context = $this->get_term_context( $post_id );
@@ -2948,19 +3010,9 @@ class WP_LOC_ACF {
                 continue;
             }
 
-            $value = array_key_exists( 'value', $queued_field ) ? $queued_field['value'] : null;
-
-            if (
-                in_array( (string) ( $field['type'] ?? '' ), [ 'group', 'clone' ], true )
-                && function_exists( 'acf_get_value' )
-                && ! ( is_string( $post_id ) && $this->is_translated_options_post_id( $post_id ) )
-            ) {
-                $value = acf_get_value( $post_id, $field );
-            }
-
-            if ( $value === null && function_exists( 'acf_get_value' ) ) {
-                $value = acf_get_value( $post_id, $field );
-            }
+            // acf/update_value gets the rows already saved and replaced by their number, so read them
+            // back. The writers below expect slashed values.
+            $value = function_exists( 'acf_get_value' ) ? wp_slash( $this->get_stored_field_value( $post_id, $field ) ) : null;
 
             if ( $value === null ) {
                 continue;
