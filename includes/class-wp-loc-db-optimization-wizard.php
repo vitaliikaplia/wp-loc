@@ -9,10 +9,12 @@ class WP_LOC_DB_Optimization_Wizard {
     private const STATUS_DISMISSED = 'dismissed';
     private const STATUS_COMPLETED = 'completed';
     private const STATUS_NOT_NEEDED = 'not_needed';
-    private const CHECKED_OPTION = 'wp_loc_db_optimization_wizard_checked';
 
     /** Keys WP-LOC itself writes to icl_sitepress_settings (WP_LOC_Compat::sync_legacy_settings()). */
     private const OWN_SITEPRESS_SETTINGS_KEYS = [ 'default_language', 'active_languages' ];
+
+    /** Answer of has_legacy_data() for this request. */
+    private static ?bool $legacy_data = null;
 
     public function __construct() {
         add_action( 'admin_enqueue_scripts', [ $this, 'enqueue_assets' ] );
@@ -31,61 +33,47 @@ class WP_LOC_DB_Optimization_Wizard {
             return false;
         }
 
-        $status = get_option( self::STATUS_OPTION, self::STATUS_PENDING );
-
-        // Earlier versions set every first activation to "pending", with or without data to adopt.
-        // Look once: with nothing another multilingual plugin left behind, there is nothing to offer.
-        if ( $status === self::STATUS_PENDING && get_option( self::CHECKED_OPTION ) !== '1' ) {
-            update_option( self::CHECKED_OPTION, '1' );
-
-            if ( ! self::has_legacy_data() ) {
-                update_option( self::STATUS_OPTION, self::STATUS_NOT_NEEDED );
-                return false;
-            }
-        }
-
-        return $status === self::STATUS_PENDING;
-    }
-
-    /**
-     * Status for the first activation: the wizard is armed only when the site has data another
-     * multilingual plugin left behind. A translation table that already had rows before WP-LOC
-     * created it counts too.
-     */
-    public static function initial_status( bool $had_translation_rows ): string {
-        return $had_translation_rows || self::has_legacy_data() ? self::STATUS_PENDING : self::STATUS_NOT_NEEDED;
-    }
-
-    public static function mark_checked(): void {
-        update_option( self::CHECKED_OPTION, '1' );
-    }
-
-    /**
-     * Whether the wizard has something to offer on the Plugins page: it is pending, or it was not
-     * completed and the site has data to adopt (for example, a WPML database imported later).
-     */
-    public static function is_offered(): bool {
-        $status = get_option( self::STATUS_OPTION, self::STATUS_PENDING );
-
-        if ( $status === self::STATUS_COMPLETED ) {
+        if ( get_option( self::STATUS_OPTION, self::STATUS_PENDING ) !== self::STATUS_PENDING ) {
             return false;
         }
 
-        return $status === self::STATUS_PENDING || self::has_legacy_data();
+        // "Pending" alone is not enough: earlier versions set it on every first activation, and the
+        // data may be gone since. Without traces of WPML there is nothing to offer.
+        if ( ! self::has_legacy_data() ) {
+            update_option( self::STATUS_OPTION, self::STATUS_NOT_NEEDED );
+            return false;
+        }
+
+        return true;
     }
 
     /**
-     * Whether the database holds data of another multilingual plugin (WPML and its add-ons):
-     * its own tables, options or post meta. WP-LOC itself creates icl_translations and writes
-     * default_language and active_languages into icl_sitepress_settings, so those alone do not count.
+     * Status for the first activation: the wizard is armed only on a site that had WPML.
+     */
+    public static function initial_status(): string {
+        return self::has_legacy_data() ? self::STATUS_PENDING : self::STATUS_NOT_NEEDED;
+    }
+
+    /**
+     * Whether the wizard has something to offer on the Plugins page: it was not completed and the
+     * site has data to adopt (for example, a WPML database imported later).
+     */
+    public static function is_offered(): bool {
+        return get_option( self::STATUS_OPTION, self::STATUS_PENDING ) !== self::STATUS_COMPLETED && self::has_legacy_data();
+    }
+
+    /**
+     * Whether WPML (or its add-ons) was ever set up on this site: its own tables and options, or a
+     * translation table with the indexes only WPML creates. What WP-LOC writes itself does not
+     * count: icl_translations with its rows, and default_language and active_languages in
+     * icl_sitepress_settings. Neither does post meta: it also arrives with content imported from
+     * a WPML site.
      */
     public static function has_legacy_data(): bool {
         global $wpdb;
 
-        static $found = null;
-
-        if ( $found !== null ) {
-            return $found;
+        if ( self::$legacy_data !== null ) {
+            return self::$legacy_data;
         }
 
         $found = false;
@@ -117,17 +105,14 @@ class WP_LOC_DB_Optimization_Wizard {
             $found = is_array( $settings ) && array_diff( array_keys( $settings ), self::OWN_SITEPRESS_SETTINGS_KEYS ) !== [];
         }
 
-        if ( ! $found ) {
-            $found = (bool) $wpdb->get_var(
-                "SELECT meta_id FROM {$wpdb->postmeta}
-                 WHERE meta_key LIKE '\_icl\_%' OR meta_key LIKE '\_wpml\_%'
-                 LIMIT 1"
-            );
+        // The rest may have been cleaned up while the translations stayed.
+        if ( ! $found && in_array( $translations_table, (array) $tables, true ) ) {
+            $found = (bool) $wpdb->get_results( "SHOW INDEX FROM {$translations_table} WHERE Key_name = 'el_type_id'" );
         }
 
-        $found = (bool) apply_filters( 'wp_loc_has_legacy_multilingual_data', $found );
+        self::$legacy_data = (bool) apply_filters( 'wp_loc_has_legacy_multilingual_data', $found );
 
-        return $found;
+        return self::$legacy_data;
     }
 
     public function enqueue_assets(): void {
@@ -135,7 +120,9 @@ class WP_LOC_DB_Optimization_Wizard {
             return;
         }
 
-        wp_localize_script( 'wp-loc-admin', 'wpLocDbOptimizationWizard', [
+        wp_enqueue_style( 'wp-loc-db-optimization-wizard', WP_LOC_URL . 'assets/css/db-optimization-wizard.css', [], WP_LOC_Admin::get_asset_version( 'assets/css/db-optimization-wizard.css' ) );
+        wp_enqueue_script( 'wp-loc-db-optimization-wizard', WP_LOC_URL . 'assets/js/db-optimization-wizard.js', [ 'jquery' ], WP_LOC_Admin::get_asset_version( 'assets/js/db-optimization-wizard.js' ), true );
+        wp_localize_script( 'wp-loc-db-optimization-wizard', 'wpLocDbOptimizationWizard', [
             'ajaxUrl'     => admin_url( 'admin-ajax.php' ),
             'redirectUrl' => admin_url( 'admin.php?page=wp-loc' ),
             'nonce'       => wp_create_nonce( 'wp_loc_db_optimization_wizard' ),

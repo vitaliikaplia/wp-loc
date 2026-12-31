@@ -25,6 +25,10 @@ WordPress 6.0 or newer (6.9 for the AI-agent tools, 7.0 for the AI features) and
 
 Upload the `wp-loc` folder to `wp-content/plugins/` and activate it. The site language becomes the default language; add the others under **Multilingual → Languages**. Updates come through the normal WordPress updater, straight from this repository.
 
+## Development
+
+The admin CSS and JavaScript in `assets/` are plain files, loaded as they are: there is nothing to build.
+
 ## Contributors
 
 Thanks to [Oleg Valko](https://github.com/valko-pro) and [Pavlo Bondarchuk](https://github.com/pavlo-bondarchuk) for their pull requests: fixes for routing, hreflang, ACF, options and translation sync, the list language tools, the backfill command and the AI translation features of 1.13.0.

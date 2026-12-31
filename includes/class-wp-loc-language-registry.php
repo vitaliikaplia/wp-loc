@@ -139,9 +139,9 @@ class WP_LOC_Language_Registry {
             return sanitize_key( $match['flag'] );
         }
 
-        if ( strpos( $normalized_locale, '_' ) !== false ) {
-            [ , $country ] = explode( '_', $normalized_locale, 2 );
-            return sanitize_key( strtolower( $country ) );
+        $country = self::country_from_locale( $normalized_locale );
+        if ( $country !== '' ) {
+            return $country;
         }
 
         $slug = self::slug_from_locale( $normalized_locale ?: $locale );
@@ -318,10 +318,15 @@ class WP_LOC_Language_Registry {
         return isset( $languages[ $base ]['slug'] ) ? sanitize_key( $languages[ $base ]['slug'] ) : sanitize_key( $base );
     }
 
+    /** Country part of a locale: "de" for de_DE and for its variants (de_DE_formal), '' without one. */
+    private static function country_from_locale( string $locale ): string {
+        return preg_match( '/^[a-z]{2,3}_([a-z]{2})(?:_|$)/i', $locale, $matches ) ? strtolower( $matches[1] ) : '';
+    }
+
     private static function flag_from_locale_without_translation_lookup( string $locale ): string {
-        if ( strpos( $locale, '_' ) !== false ) {
-            [ , $country ] = explode( '_', $locale, 2 );
-            return sanitize_key( strtolower( $country ) );
+        $country = self::country_from_locale( $locale );
+        if ( $country !== '' ) {
+            return $country;
         }
 
         $slug = self::slug_from_locale_without_translation_lookup( $locale );

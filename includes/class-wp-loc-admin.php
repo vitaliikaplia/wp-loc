@@ -33,6 +33,13 @@ class WP_LOC_Admin {
     }
 
     /**
+     * Cache-busting version of a plugin CSS or JS file: its modification time.
+     */
+    public static function get_asset_version( string $file ): string {
+        return file_exists( WP_LOC_PATH . $file ) ? (string) filemtime( WP_LOC_PATH . $file ) : WP_LOC_VERSION;
+    }
+
+    /**
      * Enqueue admin CSS and JS
      */
     public function enqueue_assets(): void {
@@ -47,8 +54,6 @@ class WP_LOC_Admin {
         $hide_protected_term_delete_link = false;
         $disable_page_selects_message = '';
         $editing_post_id = isset( $_GET['post'] ) ? (int) $_GET['post'] : 0;
-        $admin_css_version = file_exists( WP_LOC_PATH . 'assets/css/admin.min.css' ) ? (string) filemtime( WP_LOC_PATH . 'assets/css/admin.min.css' ) : WP_LOC_VERSION;
-        $admin_js_version = file_exists( WP_LOC_PATH . 'assets/js/admin.min.js' ) ? (string) filemtime( WP_LOC_PATH . 'assets/js/admin.min.js' ) : WP_LOC_VERSION;
 
         // Add wp-data dependency on post edit screens for Gutenberg metabox refresh
         if ( $screen && $editing_post_id && get_post( $editing_post_id ) ) {
@@ -126,8 +131,8 @@ class WP_LOC_Admin {
             $hide_protected_term_delete_link = WP_LOC_Terms::is_protected_term( $term_id, $taxonomy );
         }
 
-        wp_enqueue_style( 'wp-loc-admin', WP_LOC_URL . 'assets/css/admin.min.css', [], $admin_css_version );
-        wp_enqueue_script( 'wp-loc-admin', WP_LOC_URL . 'assets/js/admin.min.js', $deps, $admin_js_version, true );
+        wp_enqueue_style( 'wp-loc-admin', WP_LOC_URL . 'assets/css/admin.css', [], self::get_asset_version( 'assets/css/admin.css' ) );
+        wp_enqueue_script( 'wp-loc-admin', WP_LOC_URL . 'assets/js/admin.js', $deps, self::get_asset_version( 'assets/js/admin.js' ), true );
         wp_localize_script( 'wp-loc-admin', 'wpLocAdmin', [
             'ajaxUrl'       => admin_url( 'admin-ajax.php' ),
             'nonce'         => wp_create_nonce( 'wp_loc_ajax' ),
